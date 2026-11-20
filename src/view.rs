@@ -48,6 +48,8 @@ pub struct View {
     pub show_inversions: bool,
     pub show_running: bool,
     fit_pending: bool,
+    /// The whole trace is shown; keep it fitted when the window is resized.
+    fitted: bool,
     reveal: Option<usize>,
     width: f64,
     drag_scroll: Option<f64>,
@@ -82,6 +84,7 @@ impl View {
             show_inversions: true,
             show_running: true,
             fit_pending: true,
+            fitted: false,
             reveal: None,
             width: 800.0,
             drag_scroll: None,
@@ -164,11 +167,13 @@ impl View {
     }
 
     fn center_on(&mut self, l: &Loaded, i: usize) {
+        self.fitted = false;
         self.left = self.dom(l, i) - self.width / 2.0 / self.scale();
         self.clamp(l);
     }
 
     pub fn zoom(&mut self, l: &Loaded, factor: f64, anchor_x: Option<f64>) {
+        self.fitted = false;
         let (lo, hi) = self.scale_limits(l);
         let old = self.scale();
         let new = (old * factor).clamp(lo, hi);
@@ -181,6 +186,7 @@ impl View {
 
     /// Zoom so that one event icon is shown at full size (Time) or 14 px per event (Sequential).
     pub fn zoom_one_to_one(&mut self, l: &Loaded) {
+        self.fitted = false;
         let centre = self.left + self.width / 2.0 / self.scale();
         let s = match self.mode {
             Mode::Time => {
@@ -202,8 +208,11 @@ impl View {
         let visible = self.width / self.scale();
         let ext = self.extent(l);
         let margin = (EVW + 4.0) / self.scale();
-        let max_left = (ext + margin - visible).max(-margin);
-        self.left = self.left.clamp(-margin.min(max_left), max_left.max(-margin));
+        // Lowest left edge is a small margin before 0; highest keeps the end of the trace in view.
+        // When the whole trace fits in the window, max_left == lo and the view stays at the start.
+        let lo = -margin;
+        let hi = (ext + margin - visible).max(lo);
+        self.left = if self.left.is_finite() { self.left.clamp(lo, hi) } else { lo };
     }
 
     pub fn show(&mut self, ui: &mut Ui, l: &Loaded, fmt_ticks: &dyn Fn(i64) -> String) -> Output {
@@ -221,7 +230,11 @@ impl View {
             Pos2::new(rect.right() - SCROLL_H, rect.bottom() - SCROLL_H),
         );
         let x0 = ev_area.left() as f64;
-        self.width = ev_area.width() as f64;
+        let new_width = ev_area.width() as f64;
+        if self.fitted && (new_width - self.width).abs() > 0.5 {
+            self.fit_pending = true;
+        }
+        self.width = new_width;
         let lanes_h = l.lanes.len() as f32 * LANE_H;
         let max_top = (lanes_h - ev_area.height()).max(0.0);
 
@@ -229,6 +242,7 @@ impl View {
             self.set_scale(self.fit_scale(l));
             self.left = 0.0;
             self.fit_pending = false;
+            self.fitted = true;
         }
         if let Some(i) = self.reveal.take() {
             let x = (self.dom(l, i) - self.left) * self.scale();
@@ -259,6 +273,7 @@ impl View {
                 let dx = scroll.y + scroll.x;
                 if dx != 0.0 {
                     self.left -= dx as f64 / self.scale();
+                    self.fitted = false;
                 }
             } else if over_names || mods.ctrl {
                 if scroll.y != 0.0 {
@@ -267,6 +282,7 @@ impl View {
             } else {
                 if scroll.x != 0.0 {
                     self.left -= scroll.x as f64 / self.scale();
+                    self.fitted = false;
                 }
                 if scroll.y != 0.0 && in_events {
                     self.zoom(l, (scroll.y as f64 / 200.0).exp(), ax);
@@ -283,9 +299,15 @@ impl View {
         if resp.dragged() {
             let d = resp.drag_delta();
             match self.drag_scroll {
-                Some(k) if k == 0.0 => self.left += d.x as f64 * self.extent(l) / self.width,
+                Some(k) if k == 0.0 => {
+                    self.left += d.x as f64 * self.extent(l) / self.width;
+                    self.fitted = false;
+                }
                 Some(_) => self.top = (self.top + d.y * lanes_h / ev_area.height().max(1.0)).clamp(0.0, max_top),
                 None => {
+                    if d.x != 0.0 {
+                        self.fitted = false;
+                    }
                     self.left -= d.x as f64 / self.scale();
                     self.top = (self.top - d.y).clamp(0.0, max_top);
                     ui.ctx().set_cursor_icon(CursorIcon::Grabbing);

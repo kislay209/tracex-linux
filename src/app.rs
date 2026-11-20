@@ -466,6 +466,10 @@ impl App {
                     "lane" => self.view.selected_lane = v.parse().ok(),
                     "tpu" => self.cfg.ticks_per_us = v.parse().unwrap_or(0.0),
                     "theme" => self.cfg.theme = v.into(),
+                    "size" => if let Some((w, h)) = v.split_once('x') {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w.parse().unwrap_or(1600.0), h.parse().unwrap_or(1000.0))));
+                    },
+                    "max" => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
                     "find" => { self.w.find = true; self.find.field = FindField::EventType; self.find.query = v.into(); self.run_find(); }
                     "win" => match v {
                         "profile" => self.w.profile = true,
