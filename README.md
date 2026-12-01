@@ -1,8 +1,54 @@
 # tracex-linux
 
-A native Linux viewer for ThreadX (Eclipse ThreadX / Azure RTOS) **TraceX** trace files.
-Written in Rust (egui). It reads TraceX traces using TraceX's own trace-file parser in C,
-so the timeline, context switches, priority inversions and statistics match TraceX.
+**A native Linux viewer for Eclipse ThreadX (Azure RTOS) TraceX trace files (`.trx`), with no Windows and no Wine.**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
+![Rust](https://img.shields.io/badge/made%20with-Rust-orange)
+![ThreadX](https://img.shields.io/badge/RTOS-Eclipse%20ThreadX-6f42c1)
+
+![Time view of a ThreadX trace: threads, context switches, events and the event details panel](assets/screenshots/time.png)
+
+[TraceX](https://github.com/eclipse-threadx/tracex) is the official tool for looking at what a ThreadX
+application did: which thread ran when, every RTOS call, context switches, priority inversions, stack use.
+It only runs on Windows. **tracex-linux** opens the same trace files natively on Linux, so you can debug ThreadX
+firmware (STM32 / STM32CubeIDE, NXP, Renesas, Microchip, any Cortex-M or Cortex-A target) without leaving your
+Linux machine.
+
+It reads the traces with **TraceX's own C trace-file library**, so the events, context switches, priority
+inversions and statistics are exactly the ones TraceX shows. The GUI is written in Rust with
+[egui](https://github.com/emilk/egui).
+
+- Time view and sequential view with zoom, pan and keyboard navigation
+- 545 event types decoded (ThreadX, NetX / NetX Duo, FileX, USBX, user events) with TraceX's icons
+- Thread state lines (ready, sleeping, waiting on queue / semaphore / mutex / event flags ...)
+- Priority inversion detection (deterministic and undeterministic)
+- Execution profile, performance statistics, stack usage, popular services, NetX and FileX statistics
+- Opens `.trx`, Intel HEX and S-record memory dumps; CSV export; command-line summary mode
+
+## Quick start
+
+```sh
+git clone https://github.com/kislay209/tracex-linux.git
+cd tracex-linux
+./install.sh                       # needs Rust and a C++ compiler
+tracex-linux my_trace.trx
+```
+
+No trace yet? TraceX ships demo traces in
+[`src/MsixPackageProject/TraceFiles`](https://github.com/eclipse-threadx/tracex/tree/main/src/MsixPackageProject/TraceFiles)
+(`demo_threadx.trx`, `demo_netx_tcp.trx`, ...). How to record one on your own board is
+[described below](#getting-a-trace-from-the-stm32n6-board).
+
+## Screenshots
+
+| Sequential view (events one after another) | Execution profile |
+| --- | --- |
+| ![Sequential view](assets/screenshots/seq.png) | ![Execution profile window](assets/screenshots/profile.png) |
+
+| NetX Duo trace with priority inversions (red) and NetX statistics |
+| --- |
+| ![NetX statistics and priority inversions](assets/screenshots/netx.png) |
 
 ## What it shows
 
@@ -19,7 +65,7 @@ so the timeline, context switches, priority inversions and statistics match Trac
 
 545 event types (ThreadX, NetX/NetX Duo, FileX, USBX, user events) are known, with TraceX's icons.
 
-## Build and install
+## Build and install (details)
 
 Needs Rust (`pacman -S rust`) and a C++ compiler.
 
